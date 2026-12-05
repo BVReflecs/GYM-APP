@@ -3,7 +3,6 @@ import {
   Alert,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -16,10 +15,12 @@ import { useStore } from '@/storage/store';
 import { colors, goalColors, radius, spacing } from '@/theme';
 import { PrimaryButton } from '@/components/ui';
 import { GoalId, Unit } from '@/types';
+import { pickBackupFile, shareBackupFile } from '@/utils/backup';
 
 export default function Settings() {
   const router = useRouter();
-  const { profile, saveProfile, exportData, importData } = useStore();
+  const { profile, saveProfile, changeUnit, exportData, importData, logs, routines, bodyWeights } =
+    useStore();
 
   const [name, setName] = useState(profile.name);
   const [goal, setGoal] = useState<GoalId>(profile.goal);
@@ -28,20 +29,57 @@ export default function Settings() {
   const [importText, setImportText] = useState('');
 
   const save = () => {
-    saveProfile({ name: name.trim(), goal, unit });
-    router.back();
+    saveProfile({ name: name.trim(), goal });
+    const hasData = logs.length > 0 || bodyWeights.length > 0 || routines.some((r) => r.exercises.some((e) => e.weight));
+    if (unit === profile.unit || !hasData) {
+      if (unit !== profile.unit) changeUnit(unit, false);
+      router.back();
+      return;
+    }
+    const to = unit === 'kg' ? 'kilos' : 'libras';
+    Alert.alert(
+      'Cambiar unidad de peso',
+      `¿Quieres convertir tus pesos registrados (historial, récords, rutinas y peso corporal) a ${to}?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Solo cambiar etiqueta',
+          onPress: () => {
+            changeUnit(unit, false);
+            router.back();
+          },
+        },
+        {
+          text: `Convertir a ${unit}`,
+          onPress: () => {
+            changeUnit(unit, true);
+            router.back();
+          },
+        },
+      ],
+    );
   };
 
   const doExport = async () => {
     try {
-      await Share.share({ message: exportData() });
+      await shareBackupFile(exportData());
     } catch {
       // user dismissed the share sheet — nothing to do
     }
   };
 
-  const doImport = () => {
-    const text = importText.trim();
+  const doImportFile = async () => {
+    try {
+      const text = await pickBackupFile();
+      if (text) confirmImport(text.trim());
+    } catch {
+      Alert.alert('Error', 'No se pudo leer el archivo.');
+    }
+  };
+
+  const doImport = () => confirmImport(importText.trim());
+
+  const confirmImport = (text: string) => {
     if (!text) return;
     Alert.alert(
       'Importar respaldo',
@@ -129,10 +167,16 @@ export default function Settings() {
           variant="outline"
           onPress={doExport}
         />
+        <PrimaryButton
+          label="Importar desde archivo"
+          icon="document-outline"
+          variant="outline"
+          onPress={doImportFile}
+        />
         {!showImport ? (
           <PrimaryButton
-            label="Importar respaldo"
-            icon="download-outline"
+            label="Pegar texto de respaldo"
+            icon="clipboard-outline"
             variant="outline"
             onPress={() => setShowImport(true)}
           />

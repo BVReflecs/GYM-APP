@@ -17,6 +17,8 @@ import { useStore } from '@/storage/store';
 import { colors, goalColors, muscleColors, radius, spacing } from '@/theme';
 import { Chip, PrimaryButton } from '@/components/ui';
 import { GoalId, Routine, RoutineExercise } from '@/types';
+import { parseDecimal } from '@/utils/format';
+import { newId } from '@/utils/ids';
 
 export default function RoutineEditor() {
   const router = useRouter();
@@ -57,6 +59,22 @@ export default function RoutineEditor() {
     );
   };
 
+  const adjustRest = (id: string, delta: number) => {
+    setSelected((prev) =>
+      prev.map((s) => {
+        if (s.exerciseId !== id) return s;
+        const current = s.restSeconds ?? getGoal(goal).restSeconds;
+        return { ...s, restSeconds: Math.max(15, Math.min(600, current + delta)) };
+      }),
+    );
+  };
+
+  const setWeight = (id: string, weight: number) => {
+    setSelected((prev) =>
+      prev.map((s) => (s.exerciseId !== id ? s : { ...s, weight: weight || undefined })),
+    );
+  };
+
   const move = (index: number, dir: -1 | 1) => {
     setSelected((prev) => {
       const j = index + dir;
@@ -82,7 +100,7 @@ export default function RoutineEditor() {
       return;
     }
     const routine: Routine = {
-      id: `r_${Date.now()}`,
+      id: newId('r'),
       name: name.trim(),
       goal,
       exercises: selected,
@@ -139,7 +157,8 @@ export default function RoutineEditor() {
             <Text style={styles.label}>EJERCICIOS SELECCIONADOS ({selected.length})</Text>
             <View style={{ gap: spacing.sm }}>
               {selected.map((re, idx) => {
-                const ex = getExercise(re.exerciseId)!;
+                const ex = getExercise(re.exerciseId);
+                if (!ex) return null;
                 return (
                   <View key={re.exerciseId} style={styles.selCard}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -180,6 +199,22 @@ export default function RoutineEditor() {
                         onDec={() => adjust(re.exerciseId, 'reps', -1)}
                         onInc={() => adjust(re.exerciseId, 'reps', 1)}
                       />
+                    </View>
+                    <View style={styles.stepperRow}>
+                      <Stepper
+                        label="Descanso"
+                        value={re.restSeconds ?? getGoal(goal).restSeconds}
+                        suffix="s"
+                        onDec={() => adjustRest(re.exerciseId, -15)}
+                        onInc={() => adjustRest(re.exerciseId, 15)}
+                      />
+                      <View style={styles.stepper}>
+                        <Text style={styles.stepperLabel}>Peso objetivo ({profile.unit})</Text>
+                        <WeightInput
+                          value={re.weight ?? 0}
+                          onChange={(w) => setWeight(re.exerciseId, w)}
+                        />
+                      </View>
                     </View>
                   </View>
                 );
@@ -241,14 +276,40 @@ export default function RoutineEditor() {
   );
 }
 
+function WeightInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  // Keep raw text so decimals like "22.5" can be typed.
+  const [text, setText] = useState(value ? String(value) : '');
+  const [prevValue, setPrevValue] = useState(value);
+  if (value !== prevValue) {
+    setPrevValue(value);
+    if (parseDecimal(text) !== value) setText(value ? String(value) : '');
+  }
+  return (
+    <TextInput
+      value={text}
+      onChangeText={(t) => {
+        setText(t);
+        onChange(parseDecimal(t));
+      }}
+      keyboardType="decimal-pad"
+      placeholder="Opcional"
+      placeholderTextColor={colors.textFaint}
+      style={styles.weightInput}
+      selectTextOnFocus
+    />
+  );
+}
+
 function Stepper({
   label,
   value,
+  suffix = '',
   onInc,
   onDec,
 }: {
   label: string;
   value: number;
+  suffix?: string;
   onInc: () => void;
   onDec: () => void;
 }) {
@@ -259,7 +320,10 @@ function Stepper({
         <Pressable onPress={onDec} style={styles.stepBtn} hitSlop={6}>
           <Ionicons name="remove" size={18} color={colors.text} />
         </Pressable>
-        <Text style={styles.stepperValue}>{value}</Text>
+        <Text style={styles.stepperValue}>
+          {value}
+          {suffix}
+        </Text>
         <Pressable onPress={onInc} style={styles.stepBtn} hitSlop={6}>
           <Ionicons name="add" size={18} color={colors.text} />
         </Pressable>
@@ -353,6 +417,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stepperValue: { fontSize: 18, fontWeight: '800', color: colors.text },
+  weightInput: {
+    marginTop: 4,
+    height: 30,
+    padding: 0,
+    textAlign: 'center',
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+  },
   filterPill: {
     paddingHorizontal: spacing.md,
     paddingVertical: 8,

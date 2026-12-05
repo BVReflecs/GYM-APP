@@ -9,22 +9,27 @@ export function startOfWeek(from: number = Date.now()): number {
   return d.getTime();
 }
 
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+/** Monday 00:00 of the week before `weekStart` (DST-safe: uses calendar days). */
+function previousWeek(weekStart: number): number {
+  const d = new Date(weekStart);
+  d.setDate(d.getDate() - 7);
+  return d.getTime();
+}
 
 /**
  * Consecutive weeks (counting back from the current week) with at least one
  * workout. The current week counts if it already has a workout; otherwise the
  * streak starts at the previous week so it doesn't reset mid-week.
  */
-export function weeklyStreak(dates: number[]): number {
+export function weeklyStreak(dates: number[], now: number = Date.now()): number {
   if (dates.length === 0) return 0;
   const weeks = new Set(dates.map((d) => startOfWeek(d)));
-  let cursor = startOfWeek();
-  if (!weeks.has(cursor)) cursor -= WEEK_MS; // current week not trained yet
+  let cursor = startOfWeek(now);
+  if (!weeks.has(cursor)) cursor = previousWeek(cursor); // current week not trained yet
   let streak = 0;
   while (weeks.has(cursor)) {
     streak += 1;
-    cursor -= WEEK_MS;
+    cursor = previousWeek(cursor);
   }
   return streak;
 }

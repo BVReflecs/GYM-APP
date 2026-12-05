@@ -8,6 +8,7 @@ import { TEMPLATES, RoutineTemplate } from '@/data/templates';
 import { colors, goalColors, radius, spacing } from '@/theme';
 import { Card, Chip, PrimaryButton, SectionHeader } from '@/components/ui';
 import { Routine } from '@/types';
+import { newId } from '@/utils/ids';
 
 export default function Routines() {
   const router = useRouter();
@@ -23,15 +24,15 @@ export default function Routines() {
   const duplicate = (r: Routine) => {
     addRoutine({
       ...r,
-      id: `r_${Date.now()}`,
+      id: newId('r'),
       name: `${r.name} (copia)`,
       createdAt: Date.now(),
     });
   };
 
-  const useTemplate = (t: RoutineTemplate) => {
+  const applyTemplate = (t: RoutineTemplate) => {
     const routine: Routine = {
-      id: `r_${Date.now()}`,
+      id: newId('r'),
       name: t.name,
       goal: t.goal,
       exercises: t.exercises.map((e) => ({ ...e })),
@@ -123,7 +124,7 @@ export default function Routines() {
                     <Chip label={`${t.exercises.length} ejercicios`} color={colors.textMuted} small />
                   </View>
                 </View>
-                <Pressable onPress={() => useTemplate(t)} style={styles.useBtn} hitSlop={6}>
+                <Pressable onPress={() => applyTemplate(t)} style={styles.useBtn} hitSlop={6}>
                   <Text style={styles.useBtnText}>Usar</Text>
                 </Pressable>
               </View>

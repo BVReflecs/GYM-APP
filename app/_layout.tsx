@@ -3,6 +3,9 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StoreProvider } from '@/storage/store';
 import { colors } from '@/theme';
+import { configureNotifications } from '@/utils/restTimer';
+
+configureNotifications();
 
 export default function RootLayout() {
   return (
@@ -31,7 +34,8 @@ export default function RootLayout() {
           <Stack.Screen name="routine/[id]" options={{ title: 'Rutina' }} />
           <Stack.Screen
             name="workout/[id]"
-            options={{ title: 'Entrenamiento', headerBackVisible: false }}
+            // The screen draws its own live header (clock, exit button).
+            options={{ headerShown: false, gestureEnabled: false }}
           />
           <Stack.Screen name="history/[id]" options={{ title: 'Detalle' }} />
         </Stack>

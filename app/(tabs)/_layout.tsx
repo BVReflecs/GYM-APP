@@ -1,8 +1,22 @@
+import type { ComponentProps } from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/theme';
 
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+/** Tab icon helper (tab colors are always plain strings here). */
+function tabIcon(name: IconName) {
+  return function TabIcon({ color, size }: { color: unknown; size: number }) {
+    return <Ionicons name={name} size={size} color={color as string} />;
+  };
+}
+
 export default function TabsLayout() {
+  // Respect the home indicator / gesture bar instead of a fixed height.
+  const insets = useSafeAreaInsets();
+  const bottom = Math.max(insets.bottom, 8);
   return (
     <Tabs
       screenOptions={{
@@ -13,8 +27,8 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
-          height: 62,
-          paddingBottom: 8,
+          height: 54 + bottom,
+          paddingBottom: bottom,
           paddingTop: 8,
         },
         tabBarActiveTintColor: colors.primary,
@@ -27,28 +41,28 @@ export default function TabsLayout() {
         options={{
           title: 'Inicio',
           headerShown: false,
-          tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size} color={color} />,
+          tabBarIcon: tabIcon('home'),
         }}
       />
       <Tabs.Screen
         name="routines"
         options={{
           title: 'Rutinas',
-          tabBarIcon: ({ color, size }) => <Ionicons name="list" size={size} color={color} />,
+          tabBarIcon: tabIcon('list'),
         }}
       />
       <Tabs.Screen
         name="library"
         options={{
           title: 'Ejercicios',
-          tabBarIcon: ({ color, size }) => <Ionicons name="barbell" size={size} color={color} />,
+          tabBarIcon: tabIcon('barbell'),
         }}
       />
       <Tabs.Screen
         name="progress"
         options={{
           title: 'Progreso',
-          tabBarIcon: ({ color, size }) => <Ionicons name="trending-up" size={size} color={color} />,
+          tabBarIcon: tabIcon('trending-up'),
         }}
       />
     </Tabs>

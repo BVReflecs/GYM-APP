@@ -52,6 +52,8 @@ export interface RoutineExercise {
   reps: number;
   /** Optional starting/target weight in the user's unit. */
   weight?: number;
+  /** Rest after each set, in seconds. Falls back to the goal's rest time. */
+  restSeconds?: number;
 }
 
 export interface Routine {
@@ -93,6 +95,8 @@ export interface ActiveWorkout {
   routineId: string;
   startedAt: number;
   exercises: LoggedExercise[];
+  /** When the running rest timer ends (absolute ms), so it survives restarts. */
+  restEndsAt?: number | null;
 }
 
 /** One body-weight measurement. */

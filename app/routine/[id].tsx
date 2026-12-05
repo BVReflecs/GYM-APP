@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,12 +7,13 @@ import { getExercise } from '@/data/exercises';
 import { getGoal } from '@/data/goals';
 import { colors, goalColors, muscleColors, radius, spacing } from '@/theme';
 import { Card, Chip, EmptyState, PrimaryButton } from '@/components/ui';
+import { formatSet } from '@/utils/format';
 
 export default function RoutineDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { routines, records, profile } = useStore();
+  const { routines, records, profile, activeWorkout, setActiveWorkout } = useStore();
 
   const routine = routines.find((r) => r.id === id);
   if (!routine) {
@@ -21,6 +22,32 @@ export default function RoutineDetail() {
 
   const goal = getGoal(routine.goal);
   const c = goalColors[routine.goal];
+
+  // Never overwrite a live session of another routine without asking.
+  const start = () => {
+    const other = activeWorkout && activeWorkout.routineId !== routine.id ? activeWorkout : null;
+    if (!other) {
+      router.push(`/workout/${routine.id}`);
+      return;
+    }
+    const otherName = routines.find((r) => r.id === other.routineId)?.name ?? 'otra rutina';
+    Alert.alert(
+      'Tienes un entrenamiento en curso',
+      `Ya empezaste "${otherName}". Si inicias esta rutina, esa sesión se descarta.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: `Continuar "${otherName}"`, onPress: () => router.push(`/workout/${other.routineId}`) },
+        {
+          text: 'Descartar e iniciar',
+          style: 'destructive',
+          onPress: () => {
+            setActiveWorkout(null);
+            router.push(`/workout/${routine.id}`);
+          },
+        },
+      ],
+    );
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -61,11 +88,14 @@ export default function RoutineDetail() {
                       <Chip label={ex.muscleGroup} color={muscleColors[ex.muscleGroup] ?? colors.primary} small />
                       <Text style={styles.exTarget}>
                         {re.sets} series × {re.reps} reps
+                        {re.weight ? ` · ${re.weight} ${profile.unit}` : ''}
+                        {re.restSeconds ? ` · ${re.restSeconds}s descanso` : ''}
                       </Text>
                     </View>
                     {pr && (
                       <Text style={styles.pr}>
-                        🎯 Meta: superar {pr.lastWeight} {profile.unit} × {pr.lastReps} reps
+                        🎯 Meta: superar {formatSet(pr.lastWeight, pr.lastReps, profile.unit)}
+                        {pr.lastWeight > 0 ? ' reps' : ''}
                       </Text>
                     )}
                   </View>
@@ -81,7 +111,7 @@ export default function RoutineDetail() {
         <PrimaryButton
           label="Iniciar entrenamiento"
           icon="play"
-          onPress={() => router.push(`/workout/${routine.id}`)}
+          onPress={start}
         />
       </View>
     </View>

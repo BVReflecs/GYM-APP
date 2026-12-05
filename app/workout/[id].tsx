@@ -12,6 +12,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useStore } from '@/storage/store';
 import { getExercise } from '@/data/exercises';
 import { getGoal } from '@/data/goals';
@@ -19,11 +20,16 @@ import { colors, radius, spacing } from '@/theme';
 import { EmptyState, PrimaryButton } from '@/components/ui';
 import { LoggedExercise, LoggedSet, WorkoutLog } from '@/types';
 import { formatDuration } from '@/utils/dates';
+import { formatSet, parseDecimal } from '@/utils/format';
+import { cancelRestNotification, scheduleRestNotification } from '@/utils/restTimer';
+import { newId } from '@/utils/ids';
 
 export default function Workout() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Keep the screen on while training so the timers stay visible.
+  useKeepAwake();
   const { routines, records, profile, addLog, activeWorkout, setActiveWorkout } = useStore();
 
   const routine = routines.find((r) => r.id === id);
@@ -47,7 +53,7 @@ export default function Workout() {
   });
 
   // Session clock, ticking every second.
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -55,7 +61,10 @@ export default function Workout() {
   const elapsed = Math.floor((now - startedAt) / 1000);
 
   // Rest countdown: absolute end timestamp (null = no timer running).
-  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(() =>
+    resumed?.restEndsAt && resumed.restEndsAt > Date.now() ? resumed.restEndsAt : null,
+  );
+  const restLabel = useRef<string | undefined>(undefined);
   const restLeft = restEndsAt ? Math.ceil((restEndsAt - now) / 1000) : 0;
   const vibrated = useRef(false);
   useEffect(() => {
@@ -64,18 +73,26 @@ export default function Workout() {
         vibrated.current = true;
         Vibration.vibrate([0, 300, 150, 300]);
       }
-      setRestEndsAt(null);
     } else if (restLeft > 0) {
       vibrated.current = false;
     }
   }, [restEndsAt, restLeft]);
 
-  // Persist the live session on every change so it survives app restarts.
+  // Keep the background "rest over" notification in sync with the timer.
   useEffect(() => {
-    if (!routine) return;
-    setActiveWorkout({ routineId: routine.id, startedAt, exercises: state });
+    if (restEndsAt) scheduleRestNotification(restEndsAt, restLabel.current);
+    else cancelRestNotification();
+  }, [restEndsAt]);
+  useEffect(() => () => void cancelRestNotification(), []);
+
+  // Persist the live session on every change so it survives app restarts.
+  // Stops once the workout has been saved, so no "ghost" session reappears.
+  const saved = useRef(false);
+  useEffect(() => {
+    if (!routine || saved.current) return;
+    setActiveWorkout({ routineId: routine.id, startedAt, exercises: state, restEndsAt });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, startedAt, routine?.id]);
+  }, [state, startedAt, routine?.id, restEndsAt]);
 
   const totalVolume = useMemo(
     () =>
@@ -96,6 +113,8 @@ export default function Workout() {
   }
 
   const goal = getGoal(routine.goal);
+  const restFor = (exerciseId: string) =>
+    routine.exercises.find((e) => e.exerciseId === exerciseId)?.restSeconds ?? goal.restSeconds;
 
   const update = (exIdx: number, setIdx: number, patch: Partial<LoggedSet>) => {
     setState((prev) =>
@@ -105,9 +124,11 @@ export default function Workout() {
           : { ...ex, sets: ex.sets.map((s, j) => (j === setIdx ? { ...s, ...patch } : s)) },
       ),
     );
-    // Completing a set starts (or restarts) the rest timer.
+    // Completing a set starts (or restarts) the rest timer for that exercise.
     if (patch.done === true) {
-      setRestEndsAt(Date.now() + goal.restSeconds * 1000);
+      const exId = state[exIdx]?.exerciseId;
+      restLabel.current = exId ? getExercise(exId)?.name : undefined;
+      setRestEndsAt(Date.now() + restFor(exId) * 1000);
     } else if (patch.done === false) {
       setRestEndsAt(null);
     }
@@ -132,12 +153,13 @@ export default function Workout() {
   };
 
   const finish = () => {
+    if (saved.current) return; // already saved: ignore double taps
     if (doneCount === 0) {
       Alert.alert('Nada registrado', 'Marca al menos una serie como completada.');
       return;
     }
     const log: WorkoutLog = {
-      id: `w_${Date.now()}`,
+      id: newId('w'),
       routineId: routine.id,
       routineName: routine.name,
       date: Date.now(),
@@ -148,11 +170,13 @@ export default function Workout() {
       totalVolume,
       durationSeconds: Math.floor((Date.now() - startedAt) / 1000),
     };
+    saved.current = true;
     addLog(log);
     setActiveWorkout(null);
-    Alert.alert('¡Entrenamiento guardado! 💪', 'Tus marcas se actualizaron. ¡A superarlas la próxima!', [
-      { text: 'Ver progreso', onPress: () => router.replace('/(tabs)/progress') },
-    ]);
+    setRestEndsAt(null);
+    // Leave the live screen right away so the session can't be saved twice.
+    router.replace(`/history/${log.id}`);
+    Alert.alert('¡Entrenamiento guardado! 💪', 'Tus marcas se actualizaron. ¡A superarlas la próxima!');
   };
 
   const confirmExit = () => {
@@ -163,6 +187,8 @@ export default function Workout() {
         text: 'Descartar sesión',
         style: 'destructive',
         onPress: () => {
+          saved.current = true;
+          setRestEndsAt(null);
           setActiveWorkout(null);
           router.back();
         },
@@ -173,7 +199,7 @@ export default function Workout() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* Live header */}
-      <View style={styles.liveBar}>
+      <View style={[styles.liveBar, { paddingTop: insets.top + spacing.md }]}>
         <Pressable onPress={confirmExit} hitSlop={8} style={styles.exitBtn}>
           <Ionicons name="close" size={22} color={colors.text} />
         </Pressable>
@@ -189,14 +215,19 @@ export default function Workout() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: 190 }}>
+      <ScrollView
+        contentContainerStyle={{ padding: spacing.lg, paddingBottom: 190 }}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
         <Text style={styles.repHint}>Rango sugerido para {goal.title}: {goal.repRange}</Text>
 
         {state.map((ex, exIdx) => {
-          const meta = getExercise(ex.exerciseId)!;
+          const meta = getExercise(ex.exerciseId);
+          if (!meta) return null;
           const pr = records[ex.exerciseId];
           return (
-            <View key={ex.exerciseId} style={styles.exBlock}>
+            <View key={`${ex.exerciseId}-${exIdx}`} style={styles.exBlock}>
               <View style={styles.exHead}>
                 <Text style={styles.exTitle}>{meta.name}</Text>
                 <Pressable onPress={() => router.push(`/exercise/${meta.id}`)} hitSlop={8}>
@@ -205,7 +236,8 @@ export default function Workout() {
               </View>
               {pr ? (
                 <Text style={styles.beat}>
-                  🎯 A superar: {pr.lastWeight} {profile.unit} × {pr.lastReps} reps
+                  🎯 A superar: {formatSet(pr.lastWeight, pr.lastReps, profile.unit)}
+                  {pr.lastWeight > 0 ? ' reps' : ''}
                 </Text>
               ) : (
                 <Text style={styles.beatNew}>✨ Primera vez — hoy marcas tu récord base</Text>
@@ -224,24 +256,12 @@ export default function Workout() {
               {ex.sets.map((set, setIdx) => (
                 <View key={setIdx} style={[styles.setRow, set.done && styles.setRowDone]}>
                   <Text style={styles.setNum}>{setIdx + 1}</Text>
-                  <TextInput
-                    value={set.weight ? String(set.weight) : ''}
-                    onChangeText={(t) =>
-                      update(exIdx, setIdx, { weight: parseFloat(t.replace(',', '.')) || 0 })
-                    }
-                    keyboardType="numeric"
-                    placeholder="0"
-                    placeholderTextColor={colors.textFaint}
-                    style={styles.cellInput}
+                  <NumberCell
+                    value={set.weight}
+                    decimal
+                    onChange={(n) => update(exIdx, setIdx, { weight: n })}
                   />
-                  <TextInput
-                    value={set.reps ? String(set.reps) : ''}
-                    onChangeText={(t) => update(exIdx, setIdx, { reps: parseInt(t, 10) || 0 })}
-                    keyboardType="numeric"
-                    placeholder="0"
-                    placeholderTextColor={colors.textFaint}
-                    style={styles.cellInput}
-                  />
+                  <NumberCell value={set.reps} onChange={(n) => update(exIdx, setIdx, { reps: n })} />
                   <Pressable
                     onPress={() => update(exIdx, setIdx, { done: !set.done })}
                     onLongPress={() => removeSet(exIdx, setIdx)}
@@ -294,12 +314,49 @@ export default function Workout() {
   );
 }
 
+/**
+ * Numeric input that keeps the raw text while typing, so "22." or "22,"
+ * don't lose the separator before the user types the decimals.
+ */
+function NumberCell({
+  value,
+  onChange,
+  decimal = false,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  decimal?: boolean;
+}) {
+  const parse = (t: string) => (decimal ? parseDecimal(t) : parseInt(t, 10) || 0);
+  const [text, setText] = useState(value ? String(value) : '');
+  // Sync when the value changes from outside (e.g. unit conversion), without
+  // clobbering what the user is typing ("22." still parses to 22).
+  const [prevValue, setPrevValue] = useState(value);
+  if (value !== prevValue) {
+    setPrevValue(value);
+    if (parse(text) !== value) setText(value ? String(value) : '');
+  }
+  return (
+    <TextInput
+      value={text}
+      onChangeText={(t) => {
+        setText(t);
+        onChange(parse(t));
+      }}
+      keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
+      placeholder="0"
+      placeholderTextColor={colors.textFaint}
+      style={styles.cellInput}
+      selectTextOnFocus
+    />
+  );
+}
+
 const styles = StyleSheet.create({
   liveBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingTop: 54,
     paddingBottom: spacing.md,
     paddingHorizontal: spacing.lg,
     backgroundColor: colors.surface,

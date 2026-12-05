@@ -6,6 +6,7 @@ import { getExercise } from '@/data/exercises';
 import { colors, radius, spacing } from '@/theme';
 import { Card, EmptyState, MuscleChip, PrimaryButton } from '@/components/ui';
 import { formatDuration } from '@/utils/dates';
+import { formatSet } from '@/utils/format';
 
 export default function HistoryDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -84,11 +85,14 @@ export default function HistoryDetail() {
                   <View key={i} style={styles.setRow}>
                     <Text style={styles.setNum}>Set {i + 1}</Text>
                     <Text style={styles.setValue}>
-                      {s.weight} {profile.unit} × {s.reps} reps
+                      {formatSet(s.weight, s.reps, profile.unit)}
+                      {s.weight > 0 ? ' reps' : ''}
                     </Text>
-                    <Text style={styles.setVolume}>
-                      = {(s.weight * s.reps).toLocaleString()} {profile.unit}
-                    </Text>
+                    {s.weight > 0 && (
+                      <Text style={styles.setVolume}>
+                        = {(s.weight * s.reps).toLocaleString()} {profile.unit}
+                      </Text>
+                    )}
                   </View>
                 ))}
               </View>
