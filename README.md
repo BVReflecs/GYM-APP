@@ -18,19 +18,21 @@ Construida con **React Native + Expo (Expo Router)** y **TypeScript**. Todos los
 - **Plantillas listas** (Push, Pull, Piernas, Full Body, Quema grasa) para empezar con un tap.
 - **Entrenamiento en vivo** — Registra peso, repeticiones y series set por set, con:
   - ⏱️ **Cronómetro de sesión** y duración guardada en el historial.
-  - ⏳ **Temporizador de descanso automático** al completar cada serie (con vibración, +15s y saltar).
+  - ⏳ **Temporizador de descanso automático** al completar cada serie (con vibración, +15s y saltar). Te avisa con una **notificación** aunque el teléfono esté bloqueado, y la pantalla se mantiene encendida mientras entrenas.
+  - ⚖️ Pesos con **decimales** (ej. 22.5) y **descanso y peso objetivo por ejercicio** en cada rutina.
   - 💾 **Sesión persistente**: si la app se cierra a media rutina, continúas donde ibas desde Inicio.
 - **Seguimiento de metas** — Si esta semana hiciste *135 lb en press de banca por 3×12*, la app lo guarda y te muestra esa marca como **objetivo a superar** la próxima vez.
 - **Progreso y récords personales** — Historial navegable con detalle de cada sesión, gráfica de evolución por ejercicio, racha semanal 🔥 y volumen total.
 - **Peso corporal** — Registra tu peso y ve la tendencia (ideal para bajar de peso o bulk).
-- **Respaldo** — Exporta todos tus datos y restáuralos en otro teléfono.
+- **Respaldo** — Exporta tus datos como **archivo .json** (Drive, Archivos, WhatsApp…) y restáuralos en otro teléfono desde el archivo.
+- **Cambio de unidad lb ↔ kg** con conversión opcional de todo tu historial.
 - **Interfaz moderna** en modo oscuro, pensada para usarse fácil en el gym.
 
 ---
 
 ## 🚀 Cómo correr la app
 
-Necesitas [Node.js](https://nodejs.org) 18+ y la app **Expo Go** en tu teléfono (App Store / Google Play).
+Necesitas [Node.js](https://nodejs.org) 20+ y la app **Expo Go** (la app usa **Expo SDK 58**; Expo Go de la tienda solo abre proyectos del SDK más reciente) en tu teléfono (App Store / Google Play).
 
 ```bash
 # 1. Instalar dependencias
@@ -51,10 +53,13 @@ npm run android   # Emulador de Android
 npm run ios       # Simulador de iOS (solo en Mac)
 ```
 
-Verificar tipos de TypeScript:
+Revisar el código:
 
 ```bash
-npm run lint
+npm run typecheck   # Tipos de TypeScript
+npm run lint        # ESLint
+npm test            # Pruebas (récords, racha, conversión de unidades…)
+npm run check       # Las tres anteriores
 ```
 
 ---
@@ -81,7 +86,14 @@ app/                      # Pantallas (Expo Router, navegación por archivos)
 src/
 ├── theme.ts              # Sistema de diseño (colores, espaciado, tipografía)
 ├── types.ts              # Modelos de datos (TypeScript)
-├── utils/dates.ts        # Fechas: semana, racha, formato de duración
+├── utils/
+│   ├── dates.ts          # Fechas: semana, racha, formato de duración
+│   ├── records.ts        # Cálculo de récords personales
+│   ├── units.ts          # Conversión lb ↔ kg
+│   ├── format.ts         # Formato de series, metas y números
+│   ├── backup.ts         # Respaldo como archivo
+│   ├── restTimer.ts      # Notificación de fin de descanso
+│   └── __tests__/        # Pruebas con Jest
 ├── data/
 │   ├── exercises.ts      # Base de datos de ejercicios
 │   ├── goals.ts          # Objetivos de entrenamiento

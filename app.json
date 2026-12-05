@@ -6,7 +6,6 @@
     "orientation": "portrait",
     "scheme": "gymforge",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
     "splash": {
       "backgroundColor": "#0B0F14"
     },
@@ -23,7 +22,8 @@
       "output": "single"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true

@@ -14,6 +14,7 @@ import { useStore } from '@/storage/store';
 import { getExercise } from '@/data/exercises';
 import { colors, radius, spacing } from '@/theme';
 import { Card, EmptyState, SectionHeader } from '@/components/ui';
+import { formatSet, formatTarget, formatVolume, parseDecimal } from '@/utils/format';
 
 export default function Progress() {
   const router = useRouter();
@@ -29,7 +30,7 @@ export default function Progress() {
   const weightDelta = lastWeight && prevWeight ? lastWeight.weight - prevWeight.weight : null;
 
   const saveWeight = () => {
-    const w = parseFloat(weightInput.replace(',', '.'));
+    const w = parseDecimal(weightInput);
     if (!w || w <= 0) {
       Alert.alert('Peso inválido', 'Escribe tu peso corporal, por ejemplo 176.5');
       return;
@@ -49,7 +50,7 @@ export default function Progress() {
         <SummaryTile value={String(logs.length)} label="Entrenamientos" color={colors.primary} />
         <SummaryTile value={String(prs.length)} label="Récords" color={colors.gold} />
         <SummaryTile
-          value={totalVolume >= 1000 ? `${(totalVolume / 1000).toFixed(1)}k` : String(totalVolume)}
+          value={formatVolume(totalVolume)}
           label={`Volumen ${profile.unit}`}
           color={colors.info}
         />
@@ -71,7 +72,7 @@ export default function Progress() {
             {prs.map((pr) => {
               const ex = getExercise(pr.exerciseId);
               if (!ex) return null;
-              const target = `${pr.lastWeight} ${profile.unit} × ${pr.lastReps + 1}`;
+              const target = formatTarget(pr.lastWeight, pr.lastReps, profile.unit);
               return (
                 <Card key={pr.exerciseId} onPress={() => router.push(`/exercise/${ex.id}`)}>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -81,7 +82,8 @@ export default function Progress() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.exName}>{ex.name}</Text>
                       <Text style={styles.exMeta}>
-                        Mejor set: {pr.bestWeight} {profile.unit} × {pr.bestReps} reps
+                        Mejor set: {formatSet(pr.bestWeight, pr.bestReps, profile.unit)}
+                        {pr.bestWeight > 0 ? ' reps' : ''}
                       </Text>
                     </View>
                     <View style={styles.targetBox}>
@@ -109,7 +111,7 @@ export default function Progress() {
               <TextInput
                 value={weightInput}
                 onChangeText={setWeightInput}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
                 placeholder={`Tu peso de hoy (${profile.unit})`}
                 placeholderTextColor={colors.textFaint}
                 style={styles.weightInput}

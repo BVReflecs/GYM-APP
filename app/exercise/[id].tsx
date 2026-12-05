@@ -6,6 +6,8 @@ import { useStore } from '@/storage/store';
 import { colors, muscleColors, radius, spacing } from '@/theme';
 import { Card, Chip, EmptyState, MuscleChip, PrimaryButton } from '@/components/ui';
 import { MiniBarChart } from '@/components/chart';
+import { formatSet, formatTarget } from '@/utils/format';
+import { setScore } from '@/utils/records';
 
 export default function ExerciseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,7 +21,8 @@ export default function ExerciseDetail() {
     .map((log) => {
       const entry = log.exercises.find((e) => e.exerciseId === id);
       if (!entry) return null;
-      const best = Math.max(...entry.sets.map((s) => s.weight * s.reps), 0);
+      // Weighted: best weight × reps. Bodyweight (0 weight): best reps.
+      const best = Math.max(...entry.sets.map(setScore), 0);
       if (best <= 0) return null;
       return {
         label: new Date(log.date).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }),
@@ -79,12 +82,14 @@ export default function ExerciseDetail() {
             <View style={{ flex: 1 }}>
               <Text style={styles.prTitle}>Tu meta a superar</Text>
               <Text style={styles.prSub}>
-                La última vez lograste {pr.lastWeight} {profile.unit} × {pr.lastReps} reps
+                La última vez lograste {formatSet(pr.lastWeight, pr.lastReps, profile.unit)}
+                {pr.lastWeight > 0 ? ' reps' : ''}
               </Text>
             </View>
             <Text style={styles.prTarget}>
-              {pr.lastWeight}
-              {'\n'}× {pr.lastReps + 1}
+              {pr.lastWeight > 0
+                ? `${pr.lastWeight}\n× ${pr.lastReps + 1}`
+                : formatTarget(0, pr.lastReps)}
             </Text>
           </View>
         </Card>
@@ -95,9 +100,14 @@ export default function ExerciseDetail() {
         <Section title="Tu progreso" icon="trending-up">
           <Card>
             <Text style={styles.chartCaption}>
-              Mejor set por sesión (peso × reps, {profile.unit}) · últimas {progress.length} sesiones
+              {pr && pr.bestWeight === 0
+                ? `Máximo de reps por sesión · últimas ${progress.length} sesiones`
+                : `Mejor set por sesión (peso × reps, ${profile.unit}) · últimas ${progress.length} sesiones`}
             </Text>
-            <MiniBarChart data={progress} unit={profile.unit} />
+            <MiniBarChart
+              data={progress}
+              unit={pr && pr.bestWeight === 0 ? 'reps' : profile.unit}
+            />
           </Card>
         </Section>
       )}

@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,7 +7,8 @@ import { getGoal } from '@/data/goals';
 import { getExercise } from '@/data/exercises';
 import { colors, goalColors, radius, spacing } from '@/theme';
 import { Card, Chip, EmptyState, PrimaryButton, SectionHeader } from '@/components/ui';
-import { formatDuration, startOfWeek } from '@/utils/dates';
+import { startOfWeek } from '@/utils/dates';
+import { formatSet, formatTarget, formatVolume } from '@/utils/format';
 
 export default function Home() {
   const router = useRouter();
@@ -72,12 +73,25 @@ export default function Home() {
             <View style={{ flex: 1 }}>
               <Text style={styles.routineName}>Continuar entrenamiento</Text>
               <Text style={styles.routineMeta}>
-                {activeRoutine.name} · empezó hace {formatDuration(Math.floor((Date.now() - activeWorkout.startedAt) / 1000))}
+                {activeRoutine.name} · empezó a las{' '}
+                {new Date(activeWorkout.startedAt).toLocaleTimeString('es-MX', {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })}
               </Text>
             </View>
             <Pressable
               hitSlop={10}
-              onPress={() => setActiveWorkout(null)}
+              onPress={() =>
+                Alert.alert(
+                  'Descartar entrenamiento',
+                  `Se perderán las series que registraste en "${activeRoutine.name}".`,
+                  [
+                    { text: 'Conservar', style: 'cancel' },
+                    { text: 'Descartar', style: 'destructive', onPress: () => setActiveWorkout(null) },
+                  ],
+                )
+              }
               style={styles.dismissBtn}
             >
               <Ionicons name="close" size={16} color={colors.textMuted} />
@@ -97,7 +111,7 @@ export default function Home() {
         />
         <Stat
           icon="stats-chart"
-          value={weekVolume >= 1000 ? `${(weekVolume / 1000).toFixed(1)}k` : String(weekVolume)}
+          value={formatVolume(weekVolume)}
           label={`Volumen (${profile.unit})`}
           color={colors.info}
         />
@@ -183,13 +197,14 @@ export default function Home() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.routineName}>{ex.name}</Text>
                       <Text style={styles.routineMeta}>
-                        Última vez: {t.lastWeight} {profile.unit} × {t.lastReps} reps
+                        Última vez: {formatSet(t.lastWeight, t.lastReps, profile.unit)}
+                        {t.lastWeight > 0 ? ' reps' : ''}
                       </Text>
                     </View>
                     <View style={styles.beatBox}>
                       <Text style={styles.beatLabel}>SUPERAR</Text>
                       <Text style={styles.beatValue}>
-                        {t.lastWeight} × {t.lastReps + 1}
+                        {formatTarget(t.lastWeight, t.lastReps)}
                       </Text>
                     </View>
                   </View>
